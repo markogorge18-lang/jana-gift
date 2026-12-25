@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>هدية جنى</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+<p style="font-family:sans-serif;text-align:center;margin-top:40vh">جارٍ تحميل هدية جنى…</p>
+<script>
+(async function () {
+  try {
+    var res = await fetch('frontend-only.zip');
+    if (!res.ok) throw new Error('zip fetch ' + res.status);
+    var zip = await JSZip.loadAsync(await res.arrayBuffer());
+    var names = Object.keys(zip.files).filter(function (n) { return !zip.files[n].dir; });
+    var indexes = names.filter(function (n) { return /(^|\/)index\.html?$/i.test(n); })
+      .sort(function (a, b) { return a.split('/').length - b.split('/').length || a.length - b.length; });
+    if (!indexes.length) throw new Error('index.html not found in zip: ' + names.join(', '));
+    var indexName = indexes[0];
+    var base = indexName.indexOf('/') >= 0 ? indexName.slice(0, indexName.lastIndexOf('/') + 1) : '';
+    var mime = {html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',json:'application/json',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',mp3:'audio/mpeg',mp4:'video/mp4',webm:'video/webm',txt:'text/plain'};
+    function ext(n){ var m=n.toLowerCase().match(/\.([a-z0-9]+)$/); return m?m[1]:''; }
+    var urls = {};
+    var files = names.filter(function(n){ return n.indexOf(base)===0 && n!==indexName; });
+    function rel(n){ return n.slice(base.length); }
+    function rewrite(text){
+      var keys = Object.keys(urls).sort(function(a,b){return b.length-a.length;});
+      keys.forEach(function(k){
+        [ '/jana-gift/'+k, './'+k, '/'+k, k ].forEach(function(p){
+          text = text.split('"'+p+'"').join('"'+urls[k]+'"')
+                     .split("'"+p+"'").join("'"+urls[k]+"'")
+                     .split('('+p+')').join('('+urls[k]+')')
+                     .split('("'+p+'")').join('("'+urls[k]+'")')
+                     .split("('"+p+"')").join("('"+urls[k]+"')");
+        });
+      });
+      return text;
+    }
+    var order = {css:2, js:3, mjs:3, html:3};
+    files.sort(function(a,b){ return (order[ext(a)]||1)-(order[ext(b)]||1); });
+    for (var i=0;i<files.length;i++){
+      var n=files[i], e=ext(n);
+      if (e==='css'||e==='js'||e==='mjs'||e==='html'||e==='json'||e==='svg'||e==='txt'){
+        var t = await zip.files[n].async('string');
+        urls[rel(n)] = URL.createObjectURL(new Blob([rewrite(t)],{type:mime[e]||'text/plain'}));
+      } else {
+        var b = await zip.files[n].async('blob');
+        urls[rel(n)] = URL.createObjectURL(new Blob([b],{type:mime[e]||b.type||'application/octet-stream'}));
+      }
+    }
+    var html = await zip.files[indexName].async('string');
+    html = rewrite(html);
+    document.open();
+    document.write(html);
+    document.close();
+  } catch (err) {
+    document.body.innerHTML = '<p style="font-family:sans-serif;text-align:center;margin-top:40vh">تعذر تحميل التطبيق: ' + err.message + '</p>';
+  }
+})();
+</script>
+</body>
+</html>
